@@ -2,9 +2,11 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type TransactionPolicy struct {
@@ -52,11 +54,14 @@ func (p *Postgres) RunWithPolicy(ctx context.Context, policy TransactionPolicy, 
 }
 
 func retryableTransactionError(err error) bool {
-	if err == nil {
+	var postgresError *pgconn.PgError
+	if !errors.As(err, &postgresError) {
 		return false
 	}
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "serialization") ||
-		strings.Contains(message, "deadlock") ||
-		strings.Contains(message, "retry transaction")
+	switch postgresError.Code {
+	case "40001", "40P01":
+		return true
+	default:
+		return false
+	}
 }
